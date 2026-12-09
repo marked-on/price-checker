@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101820">
+<title>Cek Harga</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
+<style>
+:root{--ink:#101820;--paper:#f3f5f7;--card:#fff;--tag:#ffd21f;--ok:#0e9f6e;--bad:#d63b3b;--mute:#5d6b78;--line:#dfe4e9;
+--f:'Barlow',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;--fd:'Barlow Condensed','Arial Narrow',system-ui,sans-serif}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--f);font-size:16px}
+body{min-height:100dvh;padding-bottom:calc(24px + env(safe-area-inset-bottom,0px))}
+button{font:inherit;cursor:pointer;border:0}
+button:focus-visible,input:focus-visible{outline:3px solid var(--tag);outline-offset:2px}
+
+/* Kamera */
+.cam{position:relative;background:#000;height:min(52dvh,420px);min-height:260px;overflow:hidden;border-radius:0 0 26px 26px;padding-top:env(safe-area-inset-top,0px)}
+video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.top{position:absolute;z-index:3;left:0;right:0;top:env(safe-area-inset-top,0px);display:flex;justify-content:space-between;align-items:center;padding:12px 14px}
+.brand{font-family:var(--fd);font-weight:800;font-size:22px;color:#fff;letter-spacing:.3px;display:flex;align-items:center;gap:8px}
+.brand i{width:12px;height:12px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 4px rgba(14,159,110,.3)}
+.tools{display:flex;gap:8px}
+.chip{background:rgba(16,24,32,.7);color:#fff;border-radius:999px;padding:9px 14px;font-weight:600;font-size:14px;backdrop-filter:blur(6px)}
+.chip[hidden]{display:none}
+.frame{position:absolute;z-index:2;left:50%;top:54%;width:84%;max-width:360px;height:44%;transform:translate(-50%,-50%);border-radius:14px;box-shadow:0 0 0 100vmax rgba(0,0,0,.42)}
+.frame b{position:absolute;width:30px;height:30px;border:4px solid #fff;transition:border-color .2s}
+.frame b:nth-child(1){left:0;top:0;border-right:0;border-bottom:0;border-radius:14px 0 0 0}
+.frame b:nth-child(2){right:0;top:0;border-left:0;border-bottom:0;border-radius:0 14px 0 0}
+.frame b:nth-child(3){left:0;bottom:0;border-right:0;border-top:0;border-radius:0 0 0 14px}
+.frame b:nth-child(4){right:0;bottom:0;border-left:0;border-top:0;border-radius:0 0 14px 0}
+.line{position:absolute;left:6%;right:6%;height:3px;border-radius:3px;background:linear-gradient(90deg,transparent,var(--tag),transparent);box-shadow:0 0 14px 2px rgba(255,210,31,.55);animation:sweep 2.2s ease-in-out infinite alternate}
+@keyframes sweep{from{top:10%}to{top:88%}}
+.cam.hit .frame b{border-color:var(--ok)}
+.cam.hit .line,.cam.paused .line{animation-play-state:paused;opacity:0}
+.hint{position:absolute;z-index:3;left:0;right:0;bottom:14px;text-align:center;color:#fff;font-weight:500;font-size:14px;text-shadow:0 1px 4px #000}
+.ovl{position:absolute;z-index:4;inset:0;background:var(--ink);color:#fff;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:24px}
+.ovl.on{display:flex}
+.ovl p{margin:0;max-width:300px;line-height:1.45;color:#c9d2da}
+
+/* Hasil */
+main{padding:16px 16px 0;max-width:560px;margin:0 auto}
+.price{background:var(--tag);border-radius:22px;padding:14px 20px 16px;position:relative;overflow:hidden;box-shadow:0 8px 0 -2px #d9ae00}
+.price small{font-weight:600;font-size:14px;color:#4a3d00}
+.amt{display:flex;align-items:baseline;gap:8px;font-family:var(--fd);font-weight:800;color:var(--ink);line-height:.95;margin-top:2px}
+.amt .rp{font-size:clamp(26px,8vw,38px)}
+.amt .num{font-size:clamp(64px,24vw,118px);letter-spacing:-1px;word-break:break-all}
+.price.empty .num{opacity:.28}
+.price.bad{background:#ffe3e1;box-shadow:0 8px 0 -2px #efb4b0}
+.price.bad .amt{font-size:clamp(30px,10vw,44px);line-height:1.05}
+.price.bad small{color:#8a2323}
+.name{font-weight:600;font-size:21px;line-height:1.25;margin:16px 2px 12px}
+.name.mute{color:var(--mute);font-weight:500;font-size:17px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cell{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:11px 14px}
+.cell.w{grid-column:1/-1}
+.cell span{display:block;font-size:13px;color:var(--mute);margin-bottom:2px}
+.cell strong{font-size:19px;font-variant-numeric:tabular-nums;word-break:break-all}
+.tier{display:flex;justify-content:space-between;font-size:16px;padding:3px 0}
+.tier b{font-variant-numeric:tabular-nums}
+.promo{background:#e6f7ef;color:#09663f;border-radius:12px;padding:10px 14px;font-weight:600;margin-top:10px}
+.go{width:100%;margin-top:16px;padding:18px;border-radius:16px;background:var(--ink);color:#fff;font-weight:600;font-size:19px}
+.go:active{transform:scale(.98)}
+
+/* Cari manual */
+.search{margin-top:18px;display:flex;gap:8px}
+.search input{flex:1;min-width:0;padding:15px 16px;border-radius:14px;border:2px solid var(--line);font:inherit;font-size:17px;background:#fff}
+.search button{padding:0 20px;border-radius:14px;background:var(--tag);font-weight:700;color:var(--ink)}
+.sug{margin-top:8px;background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.sug button{display:block;width:100%;text-align:left;background:none;padding:12px 14px;border-bottom:1px solid var(--line);font-size:16px}
+.sug button:last-child{border:0}
+.sug button small{display:block;color:var(--mute);margin-top:2px}
+.sug .ph{padding:12px 14px;color:var(--mute)}
+.foot{margin:18px 2px 0;font-size:13px;color:var(--mute);display:flex;justify-content:space-between;align-items:center;gap:10px}
+.foot button{background:none;color:var(--ink);font-weight:600;text-decoration:underline;padding:8px 0}
+@media (prefers-reduced-motion:reduce){.line{animation:none;top:50%}}
+</style>
+</head>
+<body>
+
+<section class="cam" id="cam" aria-label="Pemindai barcode">
+  <video id="vid" playsinline muted autoplay></video>
+  <div class="top">
+    <div class="brand"><i></i>Cek Harga</div>
+    <div class="tools"><button class="chip" id="torch" hidden>Senter</button></div>
+  </div>
+  <div class="frame"><b></b><b></b><b></b><b></b><div class="line"></div></div>
+  <div class="hint" id="hint">Arahkan kamera ke barcode</div>
+  <div class="ovl" id="ovl">
+    <strong style="font-size:20px">Kamera belum aktif</strong>
+    <p id="ovlMsg">Izinkan akses kamera agar barcode bisa dipindai.</p>
+    <button class="go" style="max-width:280px;background:var(--tag);color:var(--ink)" id="startBtn">Aktifkan Kamera</button>
+  </div>
+</section>
+
+<main>
+  <div class="price empty" id="price">
+    <small id="pLabel">HARGA</small>
+    <div class="amt"><span class="rp">Rp</span><span class="num" id="pNum">0</span></div>
+  </div>
+  <div class="name mute" id="name">Scan barcode produk untuk melihat harga.</div>
+  <div class="grid" id="info"></div>
+  <div id="extra"></div>
+  <button class="go" id="again" hidden>Scan Produk Lain</button>
+
+  <div class="search">
+    <input id="q" type="search" inputmode="search" enterkeyup="" placeholder="Cari barcode, PLU, atau nama" autocomplete="off">
+    <button id="qBtn">Cari</button>
+  </div>
+  <div id="sug"></div>
+
+  <div class="foot"><span id="status">Memuat data…</span><button id="sync">Perbarui Data</button></div>
+</main>
+
+<script>
+/* ====== PENGATURAN ====== */
+const SHEET_ID = '1l2aSZnn5RrikCOT4uyvdW1AzNLohySiYRr7uMu-n2xU';
+const SHEET_TAB = 'Produk';   // nama tab di Google Sheets
+/* ======================== */
+
+const $ = id => document.getElementById(id);
+const CSV_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(SHEET_TAB)}`;
+const KEY = 'cekharga:v1';
+const rp = n => new Intl.NumberFormat('id-ID').format(Math.round(n));
+const norm = s => String(s ?? '').trim().replace(/\D/g, '').replace(/^0+/, '');
+let items = [], byBar = new Map(), byPlu = new Map();
+
+/* ---------- Data ---------- */
+function parseCSV(t){
+  const rows=[];let r=[],c='',q=false;
+  for(let i=0;i<t.length;i++){const ch=t[i];
+    if(q){ if(ch=='"'){ if(t[i+1]=='"'){c+='"';i++} else q=false } else c+=ch }
+    else if(ch=='"') q=true;
+    else if(ch==','){r.push(c);c=''}
+    else if(ch=='\n'){r.push(c);rows.push(r);r=[];c=''}
+    else if(ch!='\r') c+=ch;
+  }
+  if(c||r.length){r.push(c);rows.push(r)}
+  return rows;
+}
+function build(rows){
+  const h = rows[0].map(x=>x.trim().toLowerCase()), ix = k => h.indexOf(k);
+  const g = (r,k)=>{const i=ix(k);return i<0?'':(r[i]??'').trim()};
+  const n = v => parseFloat(String(v).replace(',','.'))||0;
+  items = rows.slice(1).filter(r=>g(r,'plu')||g(r,'barcode')).map(r=>({
+    plu:g(r,'plu'), desc:g(r,'descp')||g(r,'s_descp'), bar:g(r,'barcode'), kat:g(r,'kategori'),
+    p:[n(g(r,'price1')),n(g(r,'price2')),n(g(r,'price3'))],
+    q:[n(g(r,'qty1')),n(g(r,'qty2')),n(g(r,'qty3'))], disc:n(g(r,'disc1'))
+  }));
+  byBar=new Map();byPlu=new Map();
+  items.forEach(p=>{const b=norm(p.bar),u=norm(p.plu); if(b&&!byBar.has(b))byBar.set(b,p); if(u&&!byPlu.has(u))byPlu.set(u,p)});
+}
+async function load(force){
+  const st=$('status');
+  let cached=null; try{cached=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+  if(cached&&!force){build(cached.rows);st.textContent=`${rp(items.length)} produk • data ${cached.at}`}
+  try{
+    st.textContent='Mengambil data terbaru…';
+    const res=await fetch(CSV_URL,{cache:'no-store'});
+    if(!res.ok)throw 0;
+    const rows=parseCSV(await res.text());
+    if(!rows.length||!rows[0].some(x=>/plu/i.test(x)))throw 0;
+    build(rows);
+    const at=new Date().toLocaleString('id-ID',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});
+    try{localStorage.setItem(KEY,JSON.stringify({rows,at}))}catch(e){}
+    st.textContent=`${rp(items.length)} produk • diperbarui ${at}`;
+  }catch(e){
+    st.textContent=items.length?`${rp(items.length)} produk • offline, memakai data tersimpan`:'Data gagal dimuat. Pastikan Sheet dibagikan "Siapa saja yang memiliki link" dan ada internet.';
+  }
+}
+function find(code){const c=norm(code);return c?(byBar.get(c)||byPlu.get(c)||null):null}
+
+/* ---------- Tampilan hasil ---------- */
+function show(p,code){
+  const el=$('price');el.className='price';
+  if(!p){
+    el.classList.add('bad');$('pLabel').textContent='TIDAK DITEMUKAN';
+    el.querySelector('.amt').innerHTML='<span>Produk belum terdaftar</span>';
+    $('name').className='name mute';$('name').textContent='Kode '+code+' tidak ada di data. Coba scan ulang atau cari manual.';
+    $('info').innerHTML='';$('extra').innerHTML='';
+  }else{
+    $('pLabel').textContent='HARGA';
+    el.querySelector('.amt').innerHTML='<span class="rp">Rp</span><span class="num" id="pNum"></span>';
+    $('pNum').textContent=p.p[0]>0?rp(p.p[0]):'–';
+    $('name').className='name';$('name').textContent=p.desc;
+    $('info').innerHTML=`<div class="cell"><span>PLU</span><strong>${p.plu}</strong></div>
+      <div class="cell"><span>Barcode</span><strong>${p.bar}</strong></div>
+      ${p.kat?`<div class="cell w"><span>Kategori</span><strong>${p.kat}</strong></div>`:''}`;
+    let x='';
+    if(!(p.p[0]>0))x+='<div class="promo" style="background:#fff3cd;color:#664d03">Harga belum diisi di data.</div>';
+    const tiers=[1,2].filter(i=>p.p[i]>0).map(i=>`<div class="tier"><span>Beli ${p.q[i]>0?'≥ '+rp(p.q[i]):'banyak'}</span><b>Rp ${rp(p.p[i])}</b></div>`).join('');
+    if(tiers)x+=`<div class="cell w" style="margin-top:10px"><span>Harga bertingkat</span>${tiers}</div>`;
+    if(p.disc>0)x+=`<div class="promo">Diskon Rp ${rp(p.disc)}</div>`;
+    $('extra').innerHTML=x;
+  }
+  $('again').hidden=false;$('sug').innerHTML='';
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+function reset(){
+  $('price').className='price empty';$('pLabel').textContent='HARGA';
+  $('price').querySelector('.amt').innerHTML='<span class="rp">Rp</span><span class="num">0</span>';
+  $('name').className='name mute';$('name').textContent='Scan barcode produk untuk melihat harga.';
+  $('info').innerHTML='';$('extra').innerHTML='';$('again').hidden=true;
+  $('cam').classList.remove('paused');paused=false;
+}
+
+/* ---------- Umpan balik ---------- */
+let actx;
+function beep(ok){
+  try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();
+    const o=actx.createOscillator(),g=actx.createGain();o.connect(g);g.connect(actx.destination);
+    o.type='sine';o.frequency.value=ok?1500:300;g.gain.value=.15;o.start();o.stop(actx.currentTime+(ok?.1:.25));
+  }catch(e){}
+  if(navigator.vibrate)navigator.vibrate(ok?60:[80,60,80]);
+}
+
+/* ---------- Scanner ---------- */
+const vid=$('vid'),work=document.createElement('canvas'),wctx=work.getContext('2d',{willReadFrequently:true});
+let stream,track,detector,zx,running=false,paused=false,last={c:'',t:0};
+
+async function setupDecoder(){
+  if('BarcodeDetector' in window){
+    try{
+      const want=['ean_13','ean_8','upc_a','upc_e','code_128','code_39','itf','codabar'];
+      const sup=await BarcodeDetector.getSupportedFormats();
+      detector=new BarcodeDetector({formats:want.filter(f=>sup.includes(f))});
+      return;
+    }catch(e){detector=null}
+  }
+  if(window.ZXing){
+    const Z=ZXing,hints=new Map();
+    hints.set(Z.DecodeHintType.POSSIBLE_FORMATS,[Z.BarcodeFormat.EAN_13,Z.BarcodeFormat.EAN_8,Z.BarcodeFormat.UPC_A,Z.BarcodeFormat.UPC_E,Z.BarcodeFormat.CODE_128,Z.BarcodeFormat.CODE_39,Z.BarcodeFormat.ITF]);
+    hints.set(Z.DecodeHintType.TRY_HARDER,true);
+    zx=new Z.MultiFormatReader();zx.setHints(hints);
+  }
+}
+async function startCam(){
+  $('ovl').classList.remove('on');
+  try{
+    if(!navigator.mediaDevices?.getUserMedia)throw new Error('insecure');
+    stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}});
+    vid.srcObject=stream;await vid.play();
+    track=stream.getVideoTracks()[0];
+    const caps=track.getCapabilities?track.getCapabilities():{};
+    if(caps.focusMode?.includes('continuous'))track.applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(()=>{});
+    $('torch').hidden=!caps.torch;
+    await setupDecoder();
+    running=true;loop();
+  }catch(e){
+    $('ovlMsg').textContent=e.message==='insecure'
+      ?'Kamera hanya jalan di alamat HTTPS. Buka aplikasi lewat link https://.'
+      :'Akses kamera ditolak. Izinkan kamera di pengaturan browser, lalu tekan tombol di bawah.';
+    $('ovl').classList.add('on');
+  }
+}
+function stopCam(){running=false;stream?.getTracks().forEach(t=>t.stop());stream=null}
+
+async function loop(){
+  if(!running)return;
+  const t0=performance.now();
+  if(!paused&&vid.readyState>=2&&vid.videoWidth){
+    // crop area tengah sesuai bingkai
+    const vw=vid.videoWidth,vh=vid.videoHeight,sw=vw*.9,sh=vh*.55,sx=(vw-sw)/2,sy=(vh-sh)/2;
+    const scale=Math.min(1,1000/sw);work.width=sw*scale;work.height=sh*scale;
+    wctx.drawImage(vid,sx,sy,sw,sh,0,0,work.width,work.height);
+    let code=null;
+    try{
+      if(detector){const r=await detector.detect(work);if(r.length)code=r[0].rawValue}
+      else if(zx){const Z=ZXing,src=new Z.HTMLCanvasElementLuminanceSource(work);code=zx.decode(new Z.BinaryBitmap(new Z.HybridBinarizer(src))).getText()}
+    }catch(e){}
+    if(code)onCode(code);
+  }
+  const wait=Math.max(0,90-(performance.now()-t0));
+  setTimeout(()=>requestAnimationFrame(loop),wait);
+}
+function onCode(code){
+  const now=Date.now();
+  if(code===last.c&&now-last.t<2500)return;
+  last={c:code,t:now};
+  const p=find(code);
+  beep(!!p);
+  const cam=$('cam');cam.classList.add('hit','paused');paused=true;
+  show(p,code);
+  setTimeout(()=>cam.classList.remove('hit'),600);
+  // otomatis siap scan lagi setelah 3 detik bila belum ditekan
+  clearTimeout(onCode.t);onCode.t=setTimeout(()=>{if(paused){paused=false;cam.classList.remove('paused')}},3000);
+}
+
+/* ---------- Pencarian manual ---------- */
+function search(){
+  const v=$('q').value.trim();if(!v){$('sug').innerHTML='';return}
+  const exact=find(v);
+  if(exact&&/^\d+$/.test(v)){show(exact,v);return}
+  const words=v.toLowerCase().split(/\s+/);
+  const res=items.filter(p=>words.every(w=>p.desc.toLowerCase().includes(w)||p.plu.includes(w)||p.bar.includes(w))).slice(0,8);
+  $('sug').innerHTML=res.length?`<div class="sug">${res.map((p,i)=>`<button data-i="${items.indexOf(p)}">${p.desc}<small>PLU ${p.plu} • ${p.p[0]>0?'Rp '+rp(p.p[0]):'harga kosong'}</small></button>`).join('')}</div>`
+    :'<div class="sug"><div class="ph">Tidak ada produk yang cocok.</div></div>';
+}
+$('sug').addEventListener('click',e=>{const b=e.target.closest('button');if(b){paused=true;$('cam').classList.add('paused');show(items[+b.dataset.i])}});
+$('qBtn').onclick=search;
+$('q').addEventListener('keydown',e=>{if(e.key==='Enter')search()});
+$('q').addEventListener('input',()=>{if($('q').value.length>=3)search();else $('sug').innerHTML=''});
+
+/* ---------- Tombol ---------- */
+$('again').onclick=()=>{clearTimeout(onCode.t);reset();window.scrollTo({top:0,behavior:'smooth'})};
+$('startBtn').onclick=startCam;
+$('sync').onclick=()=>load(true);
+$('torch').onclick=async()=>{try{const on=!$('torch').classList.contains('on');await track.applyConstraints({advanced:[{torch:on}]});$('torch').classList.toggle('on',on);$('torch').textContent=on?'Senter Mati':'Senter'}catch(e){}};
+document.addEventListener('visibilitychange',()=>{document.hidden?stopCam():startCam()});
+
+load().then(startCam);
+</script>
+</body>
+</html>
